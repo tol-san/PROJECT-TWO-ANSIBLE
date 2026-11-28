@@ -1,0 +1,17 @@
+# Credentials
+credentials/
+*.pem
+
+# Terraform cache
+.terraform/
+
+# Terraform state
+*.tfstate
+*.tfstate.*
+
+# Terraform plans
+*.tfplan
+
+# Terraform logs
+crash.log
+crash.*.log
