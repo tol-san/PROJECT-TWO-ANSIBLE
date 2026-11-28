@@ -35,3 +35,8 @@ variable "ssh_public_key_file" {
 variable "ssh_cidr" {
   type = string
 }
+
+variable "ssl_certificate_name" {
+  description = "SSL certificate provisioned by Certbot and Ansible"
+  type        = string
+}

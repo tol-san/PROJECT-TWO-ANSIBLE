@@ -48,3 +48,19 @@ output "proxy_private_ips" {
     if var.instances[name].role == "traefik"
   }
 }
+
+output "internal_load_balancer_ip" {
+  value = google_compute_address.internal_lb.address
+}
+
+output "internal_load_balancer_url" {
+  value = "http://${google_compute_address.internal_lb.address}"
+}
+
+output "nat_public_ip" {
+  value = google_compute_address.nat.address
+}
+
+output "proxy_subnet_cidr" {
+  value = google_compute_subnetwork.proxy_only.ip_cidr_range
+}

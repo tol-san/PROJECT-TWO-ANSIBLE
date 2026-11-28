@@ -55,7 +55,7 @@ resource "google_compute_url_map" "workers" {
 # HTTP proxy
 resource "google_compute_target_http_proxy" "workers" {
   name    = "devops-mini-http-proxy"
-  url_map = google_compute_url_map.workers.id
+  url_map = google_compute_url_map.https_redirect.id
 }
 
 # Public static IP
