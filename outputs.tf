@@ -1,43 +1,50 @@
 output "vm_details" {
   value = {
-    for name, vm in aws_instance.vms :
+    for name, vm in google_compute_instance.vms :
     name => {
       id         = vm.id
-      name       = vm.tags["Name"]
-      private_ip = vm.private_ip
-      public_ip  = vm.public_ip
-      machine    = vm.instance_type
-      zone       = vm.availability_zone
-      role       = vm.tags["Role"]
+      name       = vm.name
+      private_ip = vm.network_interface[0].network_ip
+      public_ip  = try(vm.network_interface[0].access_config[0].nat_ip, null)
+      machine    = vm.machine_type
+      zone       = vm.zone
+      role       = var.instances[name].role
     }
   }
 }
 
-output "load_balancer_url" {
-  description = "Public URL of the load balancer"
-  value       = "http://${aws_lb.workers.dns_name}"
+output "load_balancer_ip" {
+  value = google_compute_global_address.lb.address
 }
 
-output "target_group_arn" {
-  description = "ARN of the worker target group"
-  value       = aws_lb_target_group.workers.arn
+output "load_balancer_url" {
+  value = "http://${google_compute_global_address.lb.address}"
+}
+
+output "instance_group" {
+  value = google_compute_instance_group.workers.name
 }
 
 output "ssh_commands" {
-  description = "SSH commands for connecting from local machine"
-
   value = {
-    for name, vm in aws_instance.vms :
-    name => "ssh -i ~/.ssh/terraform-lab ubuntu@${vm.public_ip}"
+    for name, vm in google_compute_instance.vms :
+    name => "ssh -i ~/.ssh/terraform-lab ${var.ssh_username}@${vm.network_interface[0].access_config[0].nat_ip}"
+    if var.instances[name].role != "traefik"
   }
 }
 
 output "worker_private_ips" {
-  description = "Private IPs for Ansible configuration"
-
   value = {
-    for name, vm in aws_instance.vms :
-    name => vm.private_ip
-    if name != "machine01"
+    for name, vm in google_compute_instance.vms :
+    name => vm.network_interface[0].network_ip
+    if contains(["sonarqube", "nexus"], var.instances[name].role)
+  }
+}
+
+output "proxy_private_ips" {
+  value = {
+    for name, vm in google_compute_instance.vms :
+    name => vm.network_interface[0].network_ip
+    if var.instances[name].role == "traefik"
   }
 }

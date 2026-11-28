@@ -1,68 +1,77 @@
-# Create Application Load Balancer
-resource "aws_lb" "workers" {
-  name               = "devops-mini-alb"
-  internal           = false
-  load_balancer_type = "application"
+resource "google_compute_instance_group" "workers" {
+  name = "devops-mini-worker-group"
+  zone = var.zone
 
-  security_groups = [
-    aws_security_group.alb.id
+  instances = [
+    google_compute_instance.vms["node2"].self_link,
+    google_compute_instance.vms["node3"].self_link
   ]
 
-  subnets = [
-    data.aws_subnet.selected[var.zone].id,
-    data.aws_subnet.selected[var.secondary_zone].id
+  named_port {
+    name = "http"
+    port = 80
+  }
+}
+
+# Health check
+resource "google_compute_health_check" "workers" {
+  name                = "devops-mini-health-check"
+  check_interval_sec  = 10
+  timeout_sec         = 5
+  healthy_threshold   = 2
+  unhealthy_threshold = 2
+
+  http_health_check {
+    port         = 80
+    request_path = "/"
+  }
+}
+
+# Backend service
+resource "google_compute_backend_service" "workers" {
+  name                  = "devops-mini-backend"
+  protocol              = "HTTP"
+  port_name             = "http"
+  timeout_sec           = 30
+  load_balancing_scheme = "EXTERNAL_MANAGED"
+
+  health_checks = [
+    google_compute_health_check.workers.id
   ]
 
-  tags = {
-    Name        = "devops-mini-alb"
-    environment = "dev"
-    managed_by  = "terraform"
+  backend {
+    group           = google_compute_instance_group.workers.self_link
+    balancing_mode  = "UTILIZATION"
+    capacity_scaler = 1.0
   }
 }
 
-# Create target group
-resource "aws_lb_target_group" "workers" {
-  name        = "devops-worker-tg"
-  port        = 80
-  protocol    = "HTTP"
-  target_type = "instance"
-  vpc_id      = data.aws_vpc.network.id
-
-  # Check whether workers are healthy
-  health_check {
-    enabled             = true
-    path                = "/"
-    port                = "traffic-port"
-    protocol            = "HTTP"
-    interval            = 30
-    timeout             = 5
-    healthy_threshold   = 2
-    unhealthy_threshold = 2
-    matcher             = "200"
-  }
+# URL map
+resource "google_compute_url_map" "workers" {
+  name            = "devops-mini-url-map"
+  default_service = google_compute_backend_service.workers.id
 }
 
-# Register machine02 and machine03
-resource "aws_lb_target_group_attachment" "workers" {
-  for_each = {
-    for name, vm in aws_instance.vms :
-    name => vm
-    if name != "machine01"
-  }
-
-  target_group_arn = aws_lb_target_group.workers.arn
-  target_id        = each.value.id
-  port             = 80
+# HTTP proxy
+resource "google_compute_target_http_proxy" "workers" {
+  name    = "devops-mini-http-proxy"
+  url_map = google_compute_url_map.workers.id
 }
 
-# Listen for incoming HTTP requests
-resource "aws_lb_listener" "http" {
-  load_balancer_arn = aws_lb.workers.arn
-  port              = 80
-  protocol          = "HTTP"
+# Public static IP
+resource "google_compute_global_address" "lb" {
+  name         = "devops-mini-lb-ip"
+  address_type = "EXTERNAL"
+  ip_version   = "IPV4"
+}
 
-  default_action {
-    type             = "forward"
-    target_group_arn = aws_lb_target_group.workers.arn
-  }
+# Forward incoming HTTP requests
+resource "google_compute_global_forwarding_rule" "http" {
+  name                  = "devops-mini-forwarding-rule"
+  target                = google_compute_target_http_proxy.workers.id
+  ip_address            = google_compute_global_address.lb.address
+  port_range            = "80"
+  ip_protocol           = "TCP"
+  load_balancing_scheme = "EXTERNAL_MANAGED"
+  network_tier          = "PREMIUM"
 }

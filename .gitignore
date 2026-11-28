@@ -15,3 +15,5 @@ credentials/
 # Terraform logs
 crash.log
 crash.*.log
+
+.terraform.lock.hcl

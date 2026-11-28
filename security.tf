@@ -1,102 +1,67 @@
-# Import our local SSH public key
-resource "aws_key_pair" "ssh" {
-  key_name   = "devops-mini-project"
-  public_key = file(pathexpand(var.ssh_public_key_file))
+resource "google_compute_firewall" "ssh" {
+  name      = "devops-mini-allow-ssh"
+  network   = var.network
+  direction = "INGRESS"
+  priority  = 800
+
+  allow {
+    protocol = "tcp"
+    ports    = ["22"]
+  }
+
+  source_ranges = [var.ssh_cidr]
+  target_tags   = ["devops-mini-vm"]
 }
 
-# Jenkins security group
-resource "aws_security_group" "jenkins" {
-  name        = "devops-jenkins-sg"
-  description = "Security group for Jenkins server"
-  vpc_id      = data.aws_vpc.network.id
+resource "google_compute_firewall" "internal_ssh" {
+  name      = "devops-mini-allow-internal-ssh"
+  network   = var.network
+  direction = "INGRESS"
+  priority  = 800
 
-  ingress {
-    description = "SSH from local machine"
-    from_port   = 22
-    to_port     = 22
-    protocol    = "tcp"
-    cidr_blocks = [var.ssh_cidr]
+  allow {
+    protocol = "tcp"
+    ports    = ["22"]
   }
 
-  egress {
-    from_port   = 0
-    to_port     = 0
-    protocol    = "-1"
-    cidr_blocks = ["0.0.0.0/0"]
-  }
+  source_tags = ["devops-mini-jenkins"]
 
-  tags = {
-    Name = "devops-jenkins-sg"
-  }
+  target_tags = [
+    "devops-mini-worker",
+    "devops-mini-proxy"
+  ]
 }
 
-# Load balancer security group
-resource "aws_security_group" "alb" {
-  name        = "devops-alb-sg"
-  description = "Allow HTTP traffic from internet"
-  vpc_id      = data.aws_vpc.network.id
+resource "google_compute_firewall" "lb_http" {
+  name      = "devops-mini-allow-lb-http"
+  network   = var.network
+  direction = "INGRESS"
+  priority  = 800
 
-  ingress {
-    description = "Public HTTP access"
-    from_port   = 80
-    to_port     = 80
-    protocol    = "tcp"
-    cidr_blocks = ["0.0.0.0/0"]
+  allow {
+    protocol = "tcp"
+    ports    = ["80"]
   }
 
-  egress {
-    from_port   = 0
-    to_port     = 0
-    protocol    = "-1"
-    cidr_blocks = ["0.0.0.0/0"]
-  }
+  source_ranges = [
+    "35.191.0.0/16",
+    "130.211.0.0/22"
+  ]
 
-  tags = {
-    Name = "devops-alb-sg"
-  }
+  target_tags = ["devops-mini-worker"]
 }
 
-# Worker security group
-resource "aws_security_group" "workers" {
-  name        = "devops-workers-sg"
-  description = "Security group for worker machines"
-  vpc_id      = data.aws_vpc.network.id
+resource "google_compute_firewall" "deny_other" {
+  name      = "devops-mini-deny-other-access"
+  network   = var.network
+  direction = "INGRESS"
+  priority  = 900
 
-  # Local machine to workers
-  ingress {
-    description = "SSH from local machine"
-    from_port   = 22
-    to_port     = 22
-    protocol    = "tcp"
-    cidr_blocks = [var.ssh_cidr]
+  deny {
+    protocol = "tcp"
+    ports    = ["22", "80"]
   }
 
-  # Jenkins to workers
-  ingress {
-    description     = "SSH from Jenkins server"
-    from_port       = 22
-    to_port         = 22
-    protocol        = "tcp"
-    security_groups = [aws_security_group.jenkins.id]
-  }
-
-  # Load balancer to workers
-  ingress {
-    description     = "HTTP from load balancer"
-    from_port       = 80
-    to_port         = 80
-    protocol        = "tcp"
-    security_groups = [aws_security_group.alb.id]
-  }
-
-  egress {
-    from_port   = 0
-    to_port     = 0
-    protocol    = "-1"
-    cidr_blocks = ["0.0.0.0/0"]
-  }
-
-  tags = {
-    Name = "devops-workers-sg"
-  }
+  source_ranges = ["0.0.0.0/0"]
+  target_tags   = ["devops-mini-vm"]
 }
