@@ -1,0 +1,90 @@
+---
+- name: Deploy identical Traefik reverse proxies
+  hosts: traefik
+  become: true
+  vars_files:
+    - ../vars/main.yml
+  tasks:
+    - name: Create Traefik project directory
+      ansible.builtin.file:
+        path: /opt/traefik
+        state: directory
+        mode: '0755'
+
+    - name: Write domain routing configuration
+      ansible.builtin.copy:
+        dest: /opt/traefik/dynamic.yml
+        mode: '0644'
+        content: |
+          http:
+            routers:
+              jenkins:
+                rule: "Host(`{{ jenkins_domain }}`)"
+                entryPoints: [web]
+                service: jenkins
+                middlewares: [proxy-identity]
+              sonarqube:
+                rule: "Host(`{{ sonarqube_domain }}`)"
+                entryPoints: [web]
+                service: internal-lb
+                middlewares: [proxy-identity]
+              nexus:
+                rule: "Host(`{{ nexus_domain }}`)"
+                entryPoints: [web]
+                service: internal-lb
+                middlewares: [proxy-identity]
+            services:
+              jenkins:
+                loadBalancer:
+                  passHostHeader: true
+                  servers:
+                    - url: "http://{{ hostvars[groups['jenkins'][0]].private_ip }}:{{ jenkins_port }}"
+              internal-lb:
+                loadBalancer:
+                  passHostHeader: true
+                  servers:
+                    - url: "http://{{ internal_lb_ip }}"
+            middlewares:
+              proxy-identity:
+                headers:
+                  customResponseHeaders:
+                    X-Proxy-Node: "{{ inventory_hostname }}"
+      register: traefik_dynamic
+
+    - name: Write Traefik Compose configuration
+      ansible.builtin.copy:
+        dest: /opt/traefik/compose.yml
+        mode: '0644'
+        content: |
+          services:
+            traefik:
+              image: {{ traefik_image }}
+              container_name: traefik
+              restart: unless-stopped
+              ports:
+                - "80:80"
+              volumes:
+                - ./dynamic.yml:/etc/traefik/dynamic.yml:ro
+              command:
+                - "--entrypoints.web.address=:80"
+                - "--entrypoints.web.forwardedHeaders.trustedIPs=35.191.0.0/16,130.211.0.0/22"
+                - "--providers.file.filename=/etc/traefik/dynamic.yml"
+                - "--providers.file.watch=true"
+                - "--ping=true"
+                - "--ping.entrypoint=web"
+
+    - name: Start Traefik and recreate when routing file changes
+      community.docker.docker_compose_v2:
+        project_src: /opt/traefik
+        state: present
+        pull: missing
+        recreate: "{{ 'always' if traefik_dynamic.changed else 'auto' }}"
+
+    - name: Verify proxy health
+      ansible.builtin.uri:
+        url: http://127.0.0.1/ping
+        status_code: 200
+      register: proxy_ready
+      until: proxy_ready.status | default(0) == 200
+      retries: 30
+      delay: 2

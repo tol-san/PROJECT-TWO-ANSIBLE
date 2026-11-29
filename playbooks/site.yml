@@ -1,0 +1,6 @@
+---
+- import_playbook: docker.yml
+- import_playbook: jenkins.yml
+- import_playbook: sonarqube.yml
+- import_playbook: nexus.yml
+- import_playbook: traefik.yml
