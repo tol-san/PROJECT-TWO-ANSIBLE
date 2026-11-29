@@ -1,0 +1,56 @@
+---
+- name: Obtain Let's Encrypt certificates
+  hosts: local
+  become: true
+
+  vars_files:
+    - ../vars/main.yml
+    - ../vars/secrets.yml
+
+  tasks:
+    - name: Install Certbot and Cloudflare plugin
+      community.general.pacman:
+        name:
+          - certbot
+          - certbot-dns-cloudflare
+        state: present
+
+    - name: Create certificate configuration directory
+      ansible.builtin.file:
+        path: /etc/letsencrypt
+        state: directory
+        mode: "0700"
+
+    - name: Configure Cloudflare credentials
+      ansible.builtin.copy:
+        dest: /etc/letsencrypt/cloudflare.ini
+        content: |
+          dns_cloudflare_api_token = {{ cloudflare_api_token }}
+        owner: root
+        group: root
+        mode: "0600"
+      no_log: true
+
+    - name: Obtain TLS certificate
+      ansible.builtin.command:
+        argv:
+          - certbot
+          - certonly
+          - --dns-cloudflare
+          - --dns-cloudflare-credentials
+          - /etc/letsencrypt/cloudflare.ini
+          - --dns-cloudflare-propagation-seconds
+          - "60"
+          - --non-interactive
+          - --agree-tos
+          - --keep-until-expiring
+          - --email
+          - "{{ certbot_email }}"
+          - --cert-name
+          - devops-mini
+          - -d
+          - jenkins.ratanak.me
+          - -d
+          - sonarqube.ratanak.me
+          - -d
+          - nexus.ratanak.me

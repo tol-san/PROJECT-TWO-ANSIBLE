@@ -1,0 +1,90 @@
+---
+- name: Upload Certbot certificate to Google Cloud
+  hosts: local
+  gather_facts: true
+
+  vars:
+    gcp_project: project-bd277efe-a49e-4d51-95f
+    certbot_path: /etc/letsencrypt/live/devops-mini
+
+  tasks:
+    - name: Read certificate fingerprint
+      become: true
+      ansible.builtin.command:
+        argv:
+          - openssl
+          - x509
+          - -in
+          - "{{ certbot_path }}/fullchain.pem"
+          - -noout
+          - -fingerprint
+          - -sha256
+      register: cert_fingerprint
+      changed_when: false
+
+    - name: Generate unique certificate resource name
+      ansible.builtin.set_fact:
+        gcp_cert_name: "devops-mini-certbot-{{ (cert_fingerprint.stdout.split('=')[-1] | replace(':', '') | lower)[:20] }}"
+
+    - name: Check whether certificate already exists
+      ansible.builtin.command:
+        argv:
+          - gcloud
+          - compute
+          - ssl-certificates
+          - describe
+          - "{{ gcp_cert_name }}"
+          - --global
+          - "--project={{ gcp_project }}"
+      register: existing_certificate
+      changed_when: false
+      failed_when: false
+
+    - name: Upload certificate if not already present
+      when: existing_certificate.rc != 0
+      block:
+        - name: Create secure temporary directory
+          ansible.builtin.tempfile:
+            state: directory
+          register: cert_tmp
+
+        - name: Prepare certificate files
+          become: true
+          ansible.builtin.command:
+            argv:
+              - install
+              - -m
+              - "0600"
+              - -o
+              - "{{ ansible_user_id }}"
+              - "{{ certbot_path }}/{{ item }}"
+              - "{{ cert_tmp.path }}/{{ item }}"
+          loop:
+            - fullchain.pem
+            - privkey.pem
+          no_log: true
+
+        - name: Create GCP SSL certificate
+          ansible.builtin.command:
+            argv:
+              - gcloud
+              - compute
+              - ssl-certificates
+              - create
+              - "{{ gcp_cert_name }}"
+              - "--certificate={{ cert_tmp.path }}/fullchain.pem"
+              - "--private-key={{ cert_tmp.path }}/privkey.pem"
+              - --global
+              - "--project={{ gcp_project }}"
+          no_log: true
+
+      always:
+        - name: Remove temporary certificate files
+          ansible.builtin.file:
+            path: "{{ cert_tmp.path }}"
+            state: absent
+          when: cert_tmp is defined and cert_tmp.path is defined
+
+    - name: Display GCP certificate name
+      ansible.builtin.debug:
+        msg: "{{ gcp_cert_name }}"

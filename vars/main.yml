@@ -1,0 +1,18 @@
+---
+base_domain: ratanak.me
+jenkins_domain: "jenkins.{{ base_domain }}"
+sonarqube_domain: "sonarqube.{{ base_domain }}"
+nexus_domain: "nexus.{{ base_domain }}"
+jenkins_image: jenkins/jenkins:lts-jdk21
+sonarqube_image: sonarqube:community
+postgres_image: postgres:16
+nexus_image: sonatype/nexus3:latest
+traefik_image: traefik:v3.6
+jenkins_port: 8080
+sonarqube_port: 9000
+nexus_port: 8081
+certbot_email: "ratanaksaren3@gmail.com"
+
+# Evaluated on the local Ansible controller when Traefik needs it.
+internal_lb_ip: >-
+  {{ lookup('ansible.builtin.pipe', 'terraform -chdir=' ~ ((playbook_dir ~ '/../../IaC') | quote) ~ ' output -raw internal_load_balancer_ip') | trim }}
