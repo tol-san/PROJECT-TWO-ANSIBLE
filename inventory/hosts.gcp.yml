@@ -1,0 +1,36 @@
+---
+plugin: google.cloud.gcp_compute
+
+auth_kind: application
+projects:
+  - project-bd277efe-a49e-4d51-95f
+zones:
+  - asia-southeast1-b
+scopes:
+  - https://www.googleapis.com/auth/compute.readonly
+cache: false
+strict: true
+
+filters:
+  - labels.project = devops-mini
+  - labels.managed_by = terraform
+  - status = RUNNING
+
+hostnames:
+  - name
+
+compose:
+  private_ip: networkInterfaces[0].networkIP
+  ansible_host: >-
+    networkInterfaces[0].accessConfigs[0].natIP
+    if (networkInterfaces[0].accessConfigs | default([]) | length > 0)
+    else networkInterfaces[0].networkIP
+
+groups:
+  server: name in ['devops-mini-node1', 'devops-mini-node2', 'devops-mini-node3', 'devops-mini-node4', 'devops-mini-node5']
+  jenkins: name == 'devops-mini-node1'
+  sonarqube: name == 'devops-mini-node2'
+  nexus: name == 'devops-mini-node3'
+  workers: name in ['devops-mini-node2', 'devops-mini-node3']
+  applications: name in ['devops-mini-node1', 'devops-mini-node2', 'devops-mini-node3']
+  traefik: name in ['devops-mini-node4', 'devops-mini-node5']
