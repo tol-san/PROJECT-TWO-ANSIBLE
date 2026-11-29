@@ -1,0 +1,46 @@
+---
+- name: Deploy Nexus Repository
+  hosts: nexus
+  become: true
+  vars_files:
+    - ../vars/main.yml
+  tasks:
+    - name: Create Nexus project directory
+      ansible.builtin.file:
+        path: /opt/nexus
+        state: directory
+        mode: '0755'
+
+    - name: Write Nexus Compose configuration
+      ansible.builtin.copy:
+        dest: /opt/nexus/compose.yml
+        mode: '0644'
+        content: |
+          services:
+            nexus:
+              image: {{ nexus_image }}
+              container_name: nexus
+              restart: unless-stopped
+              ports:
+                - "{{ private_ip }}:{{ nexus_port }}:8081"
+              environment:
+                INSTALL4J_ADD_VM_PARAMS: "-Xms2g -Xmx2g -XX:MaxDirectMemorySize=2g -Djava.util.prefs.userRoot=/nexus-data/javaprefs"
+              volumes:
+                - nexus_data:/nexus-data
+          volumes:
+            nexus_data:
+
+    - name: Start Nexus
+      community.docker.docker_compose_v2:
+        project_src: /opt/nexus
+        state: present
+        pull: missing
+
+    - name: Wait for Nexus readiness
+      ansible.builtin.uri:
+        url: "http://{{ private_ip }}:{{ nexus_port }}/service/rest/v1/status"
+        status_code: 200
+      register: nexus_ready
+      until: nexus_ready.status | default(0) == 200
+      retries: 90
+      delay: 10

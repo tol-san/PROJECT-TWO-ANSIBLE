@@ -1,0 +1,44 @@
+---
+- name: Deploy Jenkins
+  hosts: jenkins
+  become: true
+  vars_files:
+    - ../vars/main.yml
+  tasks:
+    - name: Create Jenkins project directory
+      ansible.builtin.file:
+        path: /opt/jenkins
+        state: directory
+        mode: '0755'
+
+    - name: Write Jenkins Compose configuration
+      ansible.builtin.copy:
+        dest: /opt/jenkins/compose.yml
+        mode: '0644'
+        content: |
+          services:
+            jenkins:
+              image: {{ jenkins_image }}
+              container_name: jenkins
+              restart: unless-stopped
+              ports:
+                - "{{ private_ip }}:{{ jenkins_port }}:8080"
+              volumes:
+                - jenkins_home:/var/jenkins_home
+          volumes:
+            jenkins_home:
+
+    - name: Start Jenkins
+      community.docker.docker_compose_v2:
+        project_src: /opt/jenkins
+        state: present
+        pull: missing
+
+    - name: Wait for Jenkins setup page
+      ansible.builtin.uri:
+        url: "http://{{ private_ip }}:{{ jenkins_port }}/login"
+        status_code: [200, 403]
+      register: jenkins_ready
+      until: jenkins_ready.status | default(0) in [200, 403]
+      retries: 60
+      delay: 5
