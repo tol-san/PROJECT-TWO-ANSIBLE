@@ -44,7 +44,7 @@ variable "instances" {
     node3 = {
       machine_type = "e2-standard-2"
       disk_size    = 30
-      disk_type    = "pd-standard"
+      disk_type    = "pd-balanced"
       image        = "ubuntu-os-cloud/ubuntu-2404-lts-amd64"
       role         = "nexus"
     }
@@ -95,7 +95,6 @@ resource "google_compute_instance" "vms" {
 
   metadata = {
     "ssh-keys" = "${var.ssh_username}:${trimspace(file(pathexpand(var.ssh_public_key_file)))}"
-
     "block-project-ssh-keys" = "true"
     "enable-oslogin"         = "FALSE"
   }
